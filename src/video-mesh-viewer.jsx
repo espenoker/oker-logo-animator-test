@@ -26,8 +26,8 @@
       if (vAlpha < 0.004) discard;
       float pa = max(0.05, uPA);
       vec2 pc = gl_PointCoord - 0.5;
-      if (abs(pc.x) > 0.5 / max(1.0, pa)) discard;
-      if (abs(pc.y) > min(0.5, 0.5 * pa)) discard;
+      if (abs(pc.x) > min(0.5, 0.5 * pa)) discard;
+      if (abs(pc.y) > 0.5 / max(1.0, pa)) discard;
       gl_FragColor = vec4(vCol, vAlpha);
     }
   `;
