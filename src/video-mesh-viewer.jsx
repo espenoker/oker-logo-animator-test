@@ -13,7 +13,7 @@
     void main() {
       vCol = aCol; vAlpha = aAlpha;
       vec4 mv = modelViewMatrix * vec4(position, 1.0);
-      gl_PointSize = max(0.5, aSize * uPS * (480.0 / -mv.z));
+      gl_PointSize = max(0.5, aSize * uPS);
       gl_Position = projectionMatrix * mv;
     }
   `;
@@ -22,11 +22,7 @@
     varying float vAlpha;
     void main() {
       if (vAlpha < 0.004) discard;
-      vec2 c = gl_PointCoord - 0.5;
-      float r = length(c);
-      if (r > 0.5) discard;
-      float a = vAlpha * (1.0 - smoothstep(0.28, 0.5, r));
-      gl_FragColor = vec4(vCol, a);
+      gl_FragColor = vec4(vCol, vAlpha);
     }
   `;
 
@@ -46,23 +42,42 @@
   }
 
   function drawSample(ctx, w, h, t) {
-    ctx.fillStyle = '#000';
+    // Base: dim background so all points are visible (not pure black)
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0,   `hsl(${220 + Math.sin(t * 0.3) * 15},60%,8%)`);
+    bg.addColorStop(0.5, `hsl(${240},50%,5%)`);
+    bg.addColorStop(1,   `hsl(${260 + Math.sin(t * 0.2) * 10},60%,8%)`);
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
-    // Sphere glow
+
+    // Large central glow that fills most of the frame
     const cx = w * 0.5, cy = h * 0.5;
-    const r = Math.min(w, h) * 0.42;
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    g.addColorStop(0,   `hsla(${220 + Math.sin(t * 0.7) * 20},100%,70%,1)`);
-    g.addColorStop(0.4, `hsla(${240 + Math.sin(t * 0.5) * 30},100%,50%,0.9)`);
-    g.addColorStop(1,   `hsla(${260},100%,30%,0)`);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    const r = Math.max(w, h) * 0.65;
+    const gMain = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    gMain.addColorStop(0,   `hsla(${220 + Math.sin(t * 0.7) * 25},100%,72%,1)`);
+    gMain.addColorStop(0.25,`hsla(${235 + Math.sin(t * 0.5) * 20},100%,55%,0.95)`);
+    gMain.addColorStop(0.55,`hsla(${250},90%,35%,0.7)`);
+    gMain.addColorStop(1,   `hsla(${260},70%,15%,0)`);
+    ctx.fillStyle = gMain;
+    ctx.fillRect(0, 0, w, h);
+
+    // Off-center secondary glow for asymmetry / depth variation
+    const ox = cx + Math.cos(t * 0.4) * w * 0.22;
+    const oy = cy + Math.sin(t * 0.35) * h * 0.18;
+    const gSec = ctx.createRadialGradient(ox, oy, 0, ox, oy, Math.min(w, h) * 0.38);
+    gSec.addColorStop(0,   `hsla(${190 + Math.sin(t * 0.6) * 30},100%,65%,0.55)`);
+    gSec.addColorStop(0.5, `hsla(${210},100%,40%,0.25)`);
+    gSec.addColorStop(1,   `hsla(${220},80%,20%,0)`);
+    ctx.fillStyle = gSec;
+    ctx.fillRect(0, 0, w, h);
+
     // Animated ring pulses
-    for (let i = 0; i < 3; i++) {
-      const phase = t * 1.2 + i * Math.PI * 0.67;
-      const rr = r * (0.3 + 0.55 * ((Math.sin(phase) + 1) / 2));
-      const alpha = 0.4 + 0.3 * Math.sin(phase + 0.5);
-      ctx.strokeStyle = `rgba(100,160,255,${alpha})`;
+    const baseR = Math.min(w, h) * 0.38;
+    for (let i = 0; i < 4; i++) {
+      const phase = t * 1.1 + i * Math.PI * 0.5;
+      const rr = baseR * (0.2 + 0.75 * ((Math.sin(phase) + 1) / 2));
+      const alpha = 0.35 + 0.25 * Math.sin(phase + 0.5);
+      ctx.strokeStyle = `rgba(100,180,255,${alpha})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
     }
@@ -93,7 +108,7 @@
     const smZ = useRef(new Float32Array(MAX_PTS));
     const smA = useRef(new Float32Array(MAX_PTS));
     const prevPx = useRef(new Uint8ClampedArray(MAX_PTS * 4));
-    const dimsRef = useRef({ w: 0, h: 0, n: 0 });
+    const dimsRef = useRef({ w: 4, h: 3, n: 12 }); // default 4:3 aspect for camera init
     const fpsRef = useRef(0);
 
     useEffect(() => { paramsRef.current = params; });
@@ -192,6 +207,7 @@
       camRef.current = cam;
 
       const group = new THREE.Group();
+      group.rotation.x = -0.32; // default tilt to reveal Z depth
       scene.add(group);
       groupRef.current = group;
 
@@ -247,6 +263,12 @@
           renderer.setClearColor(p.backgroundColor, p.backgroundOpacity);
         } else {
           renderer.setClearColor(0x000000, 0);
+        }
+
+        // camera z: fit mesh height to ~80% of canvas height
+        {
+          const tanHalf = Math.tan((55 / 2) * Math.PI / 180);
+          cam.position.z = (p.meshScale / 2) / (tanHalf * 0.80);
         }
 
         // rotation

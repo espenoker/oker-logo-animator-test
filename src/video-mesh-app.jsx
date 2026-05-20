@@ -4,8 +4,8 @@
 
   const DEFAULTS = {
     resolution: 137,
-    meshScale: 0.5,
-    pointSize: 6,
+    meshScale: 1.4,
+    pointSize: 3,
     minVisibility: 0.11,
     meshType: 'points',
     characterString: '@#%*+=-:. 0123456789',
@@ -24,8 +24,8 @@
     backgroundMode: 'solid',
     backgroundColor: '#000000',
     backgroundOpacity: 1,
-    outputWidth: 400,
-    outputHeight: 800,
+    outputWidth: 800,
+    outputHeight: 450,
     aspectPreset: 'custom',
     title: 'Video Mesh',
     description: '3D point cloud on video',
@@ -61,21 +61,19 @@
       errorTimerRef.current = setTimeout(() => setError(null), 3500);
     }
 
-    // Update preview scale based on available space
-    useEffect(() => {
-      if (!centerRef.current) return;
-      function measure() {
-        const r = centerRef.current.getBoundingClientRect();
-        const aw = r.width - 32;
-        const ah = r.height - 74; // minus size bar + padding
-        const s = Math.min(aw / params.outputWidth, ah / params.outputHeight, 2);
-        setPreviewScale(Math.max(0.1, s));
-      }
-      measure();
-      const ro = new ResizeObserver(measure);
-      ro.observe(centerRef.current);
-      return () => ro.disconnect();
+    // Compute preview scale from window size minus known panel widths
+    const measure = useCallback(() => {
+      const aw = window.innerWidth - 216 - 272 - 32;
+      const ah = window.innerHeight - 42 - 32;
+      const s = Math.min(aw / params.outputWidth, ah / params.outputHeight, 2);
+      setPreviewScale(Math.max(0.05, s));
     }, [params.outputWidth, params.outputHeight]);
+
+    useEffect(() => {
+      measure();
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }, [measure]);
 
     // FPS ticker
     useEffect(() => {
@@ -158,18 +156,30 @@
                 Load a video source<br />to see the 3D mesh
               </div>
             )}
-            <div className="vm-canvas-wrap"
-              style={{ transform: `scale(${previewScale})`, width: params.outputWidth, height: params.outputHeight }}>
+            {/* Outer: occupies correct visual space in layout flow */}
+            <div style={{
+              position: 'relative', flexShrink: 0,
+              width: Math.round(params.outputWidth * previewScale),
+              height: Math.round(params.outputHeight * previewScale),
+            }}>
               <span className="vm-corner tl" />
               <span className="vm-corner tr" />
               <span className="vm-corner bl" />
               <span className="vm-corner br" />
-              <VideoMeshViewer
-                ref={viewerRef}
-                params={params}
-                onError={showError}
-                onSourceChange={setActiveSource}
-              />
+              {/* Inner: full canvas size, scaled from top-left */}
+              <div className="vm-canvas-wrap" style={{
+                position: 'absolute', top: 0, left: 0,
+                width: params.outputWidth, height: params.outputHeight,
+                transform: `scale(${previewScale})`,
+                transformOrigin: 'top left',
+              }}>
+                <VideoMeshViewer
+                  ref={viewerRef}
+                  params={params}
+                  onError={showError}
+                  onSourceChange={setActiveSource}
+                />
+              </div>
             </div>
           </div>
 
