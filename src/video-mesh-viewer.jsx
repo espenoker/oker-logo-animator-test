@@ -239,6 +239,40 @@
       document.body.appendChild(vid);
       vidRef.current = vid;
 
+      // Drag-to-rotate
+      const drag = { active: false, x: 0, y: 0 };
+      const el = renderer.domElement;
+      el.style.cursor = 'grab';
+
+      function onPointerDown(e) {
+        drag.active = true;
+        drag.x = e.clientX ?? e.touches?.[0]?.clientX ?? 0;
+        drag.y = e.clientY ?? e.touches?.[0]?.clientY ?? 0;
+        el.style.cursor = 'grabbing';
+        e.preventDefault();
+      }
+      function onPointerMove(e) {
+        if (!drag.active) return;
+        const cx = e.clientX ?? e.touches?.[0]?.clientX ?? drag.x;
+        const cy = e.clientY ?? e.touches?.[0]?.clientY ?? drag.y;
+        const dx = cx - drag.x, dy = cy - drag.y;
+        drag.x = cx; drag.y = cy;
+        group.rotation.y += dx * 0.007;
+        group.rotation.x += dy * 0.007;
+        e.preventDefault();
+      }
+      function onPointerUp() {
+        drag.active = false;
+        el.style.cursor = 'grab';
+      }
+
+      el.addEventListener('mousedown',  onPointerDown);
+      el.addEventListener('touchstart', onPointerDown, { passive: false });
+      window.addEventListener('mousemove',  onPointerMove);
+      window.addEventListener('touchmove',  onPointerMove, { passive: false });
+      window.addEventListener('mouseup',  onPointerUp);
+      window.addEventListener('touchend', onPointerUp);
+
       let lastT = 0, fpsCnt = 0, fpsT = 0;
 
       function loop(ts) {
@@ -305,6 +339,12 @@
 
       return () => {
         cancelAnimationFrame(rafRef.current);
+        el.removeEventListener('mousedown',  onPointerDown);
+        el.removeEventListener('touchstart', onPointerDown);
+        window.removeEventListener('mousemove',  onPointerMove);
+        window.removeEventListener('touchmove',  onPointerMove);
+        window.removeEventListener('mouseup',  onPointerUp);
+        window.removeEventListener('touchend', onPointerUp);
         renderer.dispose();
         if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement);
         scv.remove(); vid.remove();
